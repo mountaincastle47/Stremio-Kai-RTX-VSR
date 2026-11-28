@@ -31,15 +31,19 @@
       this.initGamepad();
       this.initSkipButtonClick();
 
-      // Programmatically seize Electron Window Focus after rendering.
+      // Programmatically seize Electron Window Focus after rendering (bounded to avoid timer leaks).
       // `.horizontal-nav-bar-container-Y_zvK` is always mounted regardless of hero settings.
+      let focusAttempts = 0;
       const focusPoller = setInterval(() => {
+        focusAttempts++;
         const navBar = document.querySelector(
           ".horizontal-nav-bar-container-Y_zvK",
         );
         if (navBar) {
           navBar.click(); // Synthetic click to seize webview focus
           document.body.focus();
+          clearInterval(focusPoller);
+        } else if (focusAttempts >= 25) {
           clearInterval(focusPoller);
         }
       }, 200);
@@ -1021,10 +1025,10 @@
       const pollGamepad = () => {
         if (!isPolling) return;
 
-        // Stop polling the gamepad if Stremio is in the background.
-        // This prevents controller inputs in other games from navigating Stremio!
+        // Pause rAF loop completely while Stremio is unfocused to eliminate idle WebView2 wakeups;
+        // resumed automatically by the window focus listener below.
         if (!window.isAppFocused && !document.hasFocus()) {
-          requestAnimationFrame(pollGamepad);
+          isPolling = false;
           return;
         }
 
@@ -1321,11 +1325,18 @@
       };
 
       const startPolling = () => {
-        if (!isPolling) {
+        if (!isPolling && (window.isAppFocused || document.hasFocus())) {
           isPolling = true;
           requestAnimationFrame(pollGamepad);
         }
       };
+
+      window.addEventListener("focus", () => {
+        const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+        if (Array.from(gamepads).some((pad) => pad !== null)) {
+          startPolling();
+        }
+      });
 
       window.addEventListener("gamepadconnected", (e) => {
         console.log(`[Kai Navigation] Gamepad connected: ${e.gamepad.id}`);

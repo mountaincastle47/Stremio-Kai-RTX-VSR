@@ -145,9 +145,9 @@ local VF_FILTERS = {
     -- Base filters (always applied for anime)
     hqdn3d = '@HQDN3D_HIGH:lavfi=[hqdn3d=luma_spatial=5:chroma_spatial=5:luma_tmp=6:chroma_tmp=6]',
     bwdif = '@BWDIF:lavfi=[bwdif=mode=1:parity=auto:deint=all]',
-    -- SVP interpolation (anime vs cinema)
-    svp_anime = '@SVP:vapoursynth="~~/svp_anime.vpy":buffered-frames=8:concurrent-frames=16',
-    svp_cinema = '@SVP:vapoursynth="~~/svp_cinema.vpy":buffered-frames=8:concurrent-frames=16'
+    -- SVP interpolation (anime vs cinema — tuned 8-frame concurrency for 9800X3D 8C + RTX 3070 8GB)
+    svp_anime = '@SVP:vapoursynth="~~/svp_anime.vpy":buffered-frames=8:concurrent-frames=8',
+    svp_cinema = '@SVP:vapoursynth="~~/svp_cinema.vpy":buffered-frames=8:concurrent-frames=8'
 }
 
 -- Audio Presets (Audiophile / Non-Destructive)
@@ -342,11 +342,12 @@ local function apply_sdr_baseline()
     mp.set_property("af", "")             -- Clear audio filters
     
     -- 2. Reset Colorspace to Neutral/Auto
-    mp.set_property("target-colorspace-hint", "no")   -- Don't trigger HDR mode
-    mp.set_property("target-peak", "203")             -- SDR peak (100 nits nominal)
-    mp.set_property("hdr-compute-peak", "no")         -- Not needed for SDR
-    mp.set_property("hdr-contrast-recovery", "0")     -- Not needed for SDR
-    mp.set_property("tone-mapping", "auto")           -- Reset tone mapping
+    mp.set_property("target-colorspace-hint", "auto")
+    mp.set_property("target-peak", "auto")
+    mp.set_property("hdr-compute-peak", "yes")
+    mp.set_property("hdr-contrast-recovery", "0")
+    mp.set_property("tone-mapping", "spline")
+    mp.set_property("gamut-mapping-mode", "perceptual")
 end
 
 -- Apply SVP sync engine policies (forces hwdec=d3d11va-copy and real-time frame sync settings when active)
@@ -394,11 +395,11 @@ local function apply_hdr_passthrough(target_peak)
 end
 
 -- Apply HDR-to-SDR tonemapping settings (for SDR displays)
--- ACTIVE PROCESSING: mpv analyzes HDR signal and maps it to SDR range
+-- ACTIVE PROCESSING: mpv analyzes HDR signal and maps it to SDR range using spline + perceptual gamut mapping
 local function apply_tonemapping()
-    log("Applying HDR-to-SDR tonemapping layer")
-    mp.set_property("tone-mapping", "bt.2446a")       -- Balanced, good highlight roll-off
-    mp.set_property("tone-mapping-param", "0.5")      -- Adjust highlight compression
+    log("Applying HDR-to-SDR tonemapping layer (spline + perceptual)")
+    mp.set_property("target-colorspace-hint", "auto")
+    mp.set_property("tone-mapping", "spline")
     mp.set_property("gamut-mapping-mode", "perceptual")
     mp.set_property("tone-mapping-mode", "hybrid")
     
