@@ -281,6 +281,13 @@ local function is_rtx_vsr_active(is_anime_content, anime_shader_preset, content_
     local vo = mp.get_property("vo") or ""
     if vo == "null" or vo == "image" then return false end
 
+    -- Never report RTX VSR active on non-D3D11 contexts or Dolby Vision Profile 5 streams
+    local gpu_api = (mp.get_property("gpu-api") or "auto"):lower()
+    if gpu_api == "vulkan" or gpu_api == "opengl" then return false end
+
+    local vp = state.params_cache or mp.get_property_native("video-params")
+    if vp and vp.colormatrix == "dolbyvision" then return false end
+
     -- 1. Check user-data property if already published by rtx_vsr.lua
     local ud_active = mp.get_property_bool("user-data/rtx-vsr-active")
     if ud_active == true then
@@ -717,6 +724,7 @@ function try_execute_profile()
     log("Legacy Anime: " .. tostring(is_legacy_anime))
     log("Global SVP Active: " .. tostring(should_run_global_svp))
 
+    mp.commandv("script-message-to", "rtx_vsr", "profile-begin")
     apply_sdr_baseline()
     
     log("Applying base: " .. base_profile)
